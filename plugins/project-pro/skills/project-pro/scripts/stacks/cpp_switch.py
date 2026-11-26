@@ -25,6 +25,7 @@ STACK: dict[str, Any] = {
         "lint": "clang-format --dry-run -Werror $(find app -name '*.cpp' -o -name '*.hpp') && clang-tidy -p build app/src/*.cpp",
         "sec_audit": "flawfinder --minlevel=3 app/src/",
     },
+    "named_test_template": "ctest --test-dir build -R <test_name>",
     "boundary_tool": "CMake target boundary isolation (domain pure C++ library, presentation Borealis app) + clang-tidy check",
     "domain_forbidden_imports": ["switch.h", "borealis.hpp", "curl/curl.h"],
     "scaffold_dirs": {

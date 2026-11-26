@@ -25,6 +25,7 @@ STACK: dict[str, Any] = {
         "lint": "npm run lint && npx tsc --noEmit",
         "sec_audit": "npm audit --audit-level=high",
     },
+    "named_test_template": "npx vitest run -t '<test_name>' <test_file>",
     "boundary_tool": "TypeScript strict + eslint-plugin-boundaries / dependency-cruiser",
     "domain_forbidden_imports": ["from 'react'", 'from "react"', "from 'next/", 'from "next/', "from 'axios'", 'from "axios"'],
     "scaffold_dirs": {

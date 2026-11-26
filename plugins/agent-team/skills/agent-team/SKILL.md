@@ -62,14 +62,18 @@ anything without `--force`), and prints which reviewer CLIs exist here. Config k
    worktree and follows `references/working-method.md` (grounding, small change, debugging
    method, review lens). Repo facts and coding standards come from the repo's `AGENTS.md`.
 4. **Verify.** For bugs first run `agent_team.py verify TASK-n --repro-before` on main
-   (passes only if the bug reproduces). Then
-   `agent_team.py verify TASK-n --cwd <worktree>` runs every check and stores evidence in
-   `.agent-team/runs/TASK-n/verify-<k>.json`. The `verifier` subagent turns failures into
-   a short note for the coder. Three red rounds mean `blocked`: stop and ask a human.
+   (passes only if the bug reproduces). Then the lead runs
+   `agent_team.py verify TASK-n --cwd <worktree>` directly (checks run in parallel and
+   identical commands are deduplicated) and stores evidence in
+   `.agent-team/runs/TASK-n/verify-<k>.json`. If every check passes, proceed straight to
+   Review without spawning `verifier`; only invoke the `verifier` subagent on FAIL to turn
+   failures into a short note for the coder. Three red rounds mean `blocked`: stop and ask a human.
 5. **Review.** Default `review_mode: "same-vendor"`: the lead runs
-   `agent_team.py review TASK-n --cwd <worktree> --prompt`, gives that output to the
-   `reviewer` subagent in a fresh context (ideally a different model than the coder), saves
-   its JSON reply to a file and runs
+   `agent_team.py review TASK-n --cwd <worktree> --prompt-file` (writes the prompt and
+   schema to `.agent-team/runs/TASK-n/review-prompt.md` so the lead does not echo the full
+   diff into tool arguments), passes only that file path to the `reviewer` subagent in a
+   fresh context (use a faster model for `Risk: low` tasks, stronger model for `medium`/`high`),
+   saves its JSON reply to a file (or pipes it to `--record -`) and runs
    `agent_team.py review TASK-n --cwd <worktree> --record FILE --reviewer <name>`, which
    validates and stores the verdict. Two rounds max. Setting `review_mode: "cross-vendor"`
    switches to the CLI reviewer from another vendor (see `references/cross-review.md`).
@@ -136,7 +140,7 @@ Phases: `📝 Intake`, `🛠 Code`, `🧪 Verify`, `🔍 Review`, `🚦 Gate`, `
 
 ```
 agent_team.py init [--force] [--profile dev|research|content|ops|general] [--verify-skill]
-agent_team.py lint|verify|review|gate TASK-n [--cwd DIR]   (verify: --repro-before; review: same-vendor --prompt | --record FILE [--reviewer NAME], cross-vendor --coder VENDOR, default the task's Coder:; gate: --no-audit)
+agent_team.py lint|verify|review|gate TASK-n [--cwd DIR]   (verify: --repro-before; review: same-vendor --prompt-file [FILE] | --prompt | --record FILE|- [--reviewer NAME], cross-vendor --coder VENDOR, default the task's Coder:; gate: --no-audit)
 agent_team.py report [--since 24h|7d]
 agent_team.py status
 ```

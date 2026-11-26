@@ -26,6 +26,8 @@ STACK: dict[str, Any] = {
         "sec_audit": "./gradlew dependencyCheckAnalyze",
     },
     "boundary_tool": "Gradle module visibility (:core:domain pure Kotlin/JVM) + Konsist / Detekt",
+    "boundary_config": "kotlin-konsist",
+    "named_test_template": "./gradlew :<module>:test --tests <Class.Method>",
     "domain_forbidden_imports": ["android.content.", "android.view.", "androidx.compose.", "androidx.room.", "retrofit2.", "okhttp3.", "io.ktor."],
     "scaffold_dirs": {
         "clean": [

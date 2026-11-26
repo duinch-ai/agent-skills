@@ -23,6 +23,7 @@ STACK: dict[str, Any] = {
         "lint": "npm run lint && npx tsc --noEmit",
         "sec_audit": "npm audit --audit-level=high",
     },
+    "named_test_template": "npx jest -t '<test_name>' <test_file>",
     "boundary_tool": "TypeScript strict + eslint-plugin-boundaries / dependency-cruiser",
     "domain_forbidden_imports": ["@nestjs/common", "@prisma/client", "typeorm", "drizzle-orm", "axios", "express"],
     "scaffold_dirs": {

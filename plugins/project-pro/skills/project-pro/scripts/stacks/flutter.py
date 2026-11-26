@@ -24,6 +24,7 @@ STACK: dict[str, Any] = {
         "lint": "dart format --output=none --set-exit-if-changed . && flutter analyze",
         "sec_audit": "dart pub outdated",
     },
+    "named_test_template": "flutter test --plain-name <test_name> <test_file>",
     "boundary_tool": "very_good_analysis (analysis_options.yaml strict mode) + Dart sub-packages",
     "domain_forbidden_imports": ["package:flutter/material.dart", "package:flutter/cupertino.dart", "package:flutter/widgets.dart", "package:dio/", "package:http/", "package:drift/", "package:go_router/"],
     "scaffold_dirs": {

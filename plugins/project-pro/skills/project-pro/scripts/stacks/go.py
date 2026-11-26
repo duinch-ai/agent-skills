@@ -24,6 +24,7 @@ STACK: dict[str, Any] = {
         "lint": "golangci-lint run ./...",
         "sec_audit": "govulncheck ./...",
     },
+    "named_test_template": "go test -run <TestName> ./<pkg>",
     "boundary_tool": "Go compiler `internal/` boundary + golangci-lint (depguard)",
     "domain_forbidden_imports": ['"net/http"', '"database/sql"', '"github.com/jackc/pgx', '"github.com/gin-gonic/gin"', '"github.com/labstack/echo', '"gorm.io/gorm"'],
     "boundary_config": "go-depguard",

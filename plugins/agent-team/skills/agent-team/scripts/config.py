@@ -12,6 +12,7 @@ CLI facts (verified on this machine with `--help`):
                      confirmed from `<cli> --help`.
 """
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -42,9 +43,14 @@ DEFAULTS = {
     "max_verify_rounds": 3,
     "max_review_rounds": 2,
     "max_parallel": 3,
+    "check_parallel": 4,
+    "no_progress_stop": True,
+    "max_tokens": None,
     "reviewer_preference": ["codex", "agy", "gemini", "claude"],
     "tasks_dir": "docs/tasks",
     "runs_dir": ".agent-team/runs",
+    "state_dir": None,
+    "held_out_dir": None,
     "worktrees_dir": ".worktrees",
     "check_timeout": 300,
     "review_timeout": 900,
@@ -110,6 +116,9 @@ class Ctx:
         return self.root / self.cfg["tasks_dir"]
 
     def runs(self, task_id):
+        ext = os.environ.get("AGENT_TEAM_STATE_DIR") or self.cfg.get("state_dir")
+        if ext:
+            return Path(ext).expanduser() / task_id
         return self.root / self.cfg["runs_dir"] / task_id
 
 

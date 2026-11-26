@@ -58,6 +58,11 @@ def build_parser():
     p = sub.add_parser("rate-limit", help="Check provider API quota and local cache/outbox status")
     p.set_defaults(func=c.cmd_rate_limit)
 
+    p = sub.add_parser("outbox", help="List outbox entries by action/status; --prune drops entries that can never apply")
+    p.add_argument("--prune", action="store_true", help="Drop dead entries (needs a fresh live board fetch)")
+    p.add_argument("--dry-run", action="store_true", help="With --prune: only report what would be dropped")
+    p.set_defaults(func=c.cmd_outbox)
+
     p = sub.add_parser("report", help="Render Markdown status report of board, tasks, rate limits, and outbox")
     p.set_defaults(func=c.cmd_report)
 

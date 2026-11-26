@@ -25,6 +25,14 @@ from tasktracking import DEFAULT_PROVIDER, TASK_PROVIDERS
 from wizard import run_wizard
 
 
+def get_named_test_template(stack: str) -> str | None:
+    """Return the discriminating named-test command template for a supported stack."""
+    info = STACK_CATALOG.get(stack)
+    if not info:
+        return None
+    return info.get("named_test_template") or (info.get("commands") or {}).get("test_single")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="project-pro CLI: Detect, Lookup Reference Repos, Init Agent/Security Harness, Map, Guard & Audit."

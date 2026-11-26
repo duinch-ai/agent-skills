@@ -269,5 +269,111 @@ class GithubProviderTests(Base):
         self.assertEqual((args.cmd, args.until, args.owner, args.project_number), ("daemon", 9999999999.0, "o", "1"))
 
 
+class ExactIdTests(Base):
+    def test_only_exact_id_files_match(self):
+        from taskboard.specs import spec_files_for_id
+        for n in ("TASK-23.md", "TASK-230.md", "TASK-232.md", "TASK-237.md", "TASK-23-x.md", "task-23_y.md",
+                  "TASK-23 — z.md", "TASK-23a.md", "TASK-2.md"):
+            self.write(f"docs/tasks/{n}", f"# {n}\nStatus: Backlog\n")
+        got = sorted(os.path.basename(p) for p in spec_files_for_id("TASK-23", "docs/tasks"))
+        self.assertEqual(got, ["TASK-23 — z.md", "TASK-23-x.md", "TASK-23.md", "task-23_y.md"])
+
+    def test_reconcile_does_not_touch_other_specs(self):
+        for n in ("TASK-23", "TASK-230", "TASK-237"):
+            self.write(f"docs/tasks/{n}.md", f"# {n} — t\nStatus: Backlog\n")
+        from taskboard.specs import update_local_spec_status_if_changed
+        self.assertTrue(update_local_spec_status_if_changed("TASK-23", "Done", "docs/tasks"))
+        self.assertIn("DONE", Path("docs/tasks/TASK-23.md").read_text())
+        for n in ("TASK-230", "TASK-237"):
+            self.assertIn("Status: Backlog", Path(f"docs/tasks/{n}.md").read_text())
+        self.assertFalse(update_local_spec_status_if_changed("TASK-99", "Done", "docs/tasks"))
+
+
+class OutboxPruneTests(Base):
+    OLD = "2020-01-01T00:00:00+00:00"
+    CFG = GithubProviderTests.CFG
+    handler = GithubProviderTests.handler
+
+    def setUp(self):
+        super().setUp()
+        self.write(".agents/task-board.json", json.dumps(self.CFG))
+        self.spec()
+        p = mock.patch.object(store, "spawn_auto_sync_daemon", return_value=None)
+        p.start()
+        self.addCleanup(p.stop)
+        # isolate pruning from the opportunistic outbox flush that runs before list/sync
+        p = mock.patch("taskboard.providers.github.opportunistic_auto_sync")
+        p.start()
+        self.addCleanup(p.stop)
+        self.entries = [
+            {"action": "move", "task_id": "TASK-100", "status": "Done", "queued_at": self.OLD},
+            {"action": "move", "task_id": "TASK-01", "status": "Done", "queued_at": self.OLD},
+            {"action": "move", "task_id": "TASK-101", "status": "Done", "queued_at": "2999-01-01T00:00:00+00:00"},
+            {"action": "attach_issue", "task_id": "TASK-02", "status": "Todo", "queued_at": self.OLD,
+             "issue_url": "https://github.com/o/r/issues/7"},
+            {"action": "attach_issue", "task_id": "TASK-03", "status": "Todo", "queued_at": self.OLD,
+             "issue_url": "https://github.com/o/r/issues/8"},
+        ]
+        self.write(".local-artifacts/project_board_outbox.json", json.dumps(self.entries))
+        self.items = {"items": [{"id": "I1", "title": "TASK-01 — First", "status": "Todo", "content": {"number": 5}},
+                                {"id": "I2", "title": "TASK-02 — Two", "status": "Todo", "content": {"number": 7}}]}
+
+    def outbox(self):
+        return json.loads(Path(".local-artifacts/project_board_outbox.json").read_text())
+
+    def handle(self, ok=True):
+        def h(cmd):
+            if cmd[:3] == ["gh", "project", "item-list"]:
+                return (0, json.dumps(self.items), "") if ok else (1, "", "boom")
+            return self.handler(cmd)
+        self.gh.handler = h
+
+    def kept_ids(self):
+        return [(e["action"], e["task_id"]) for e in self.outbox()]
+
+    def test_sync_prunes_dead_entries_with_summary_lines(self):
+        self.handle()
+        out = self.run_cli("list", "--refresh")
+        self.assertIn("Dropped 1 move entries for tasks not on the board", out)
+        self.assertIn("Dropped 1 attach_issue entries already on the board", out)
+        self.assertEqual(self.kept_ids(), [("move", "TASK-01"), ("move", "TASK-101"), ("attach_issue", "TASK-03")])
+
+    def test_no_prune_when_fetch_fails(self):
+        self.handle(ok=False)
+        self.run_cli("list", "--refresh")
+        self.assertEqual(len(self.outbox()), 5)
+
+    def test_no_prune_when_served_from_cache(self):
+        self.handle()
+        self.run_cli("list", "--refresh")
+        self.write(".local-artifacts/project_board_outbox.json", json.dumps(self.entries))
+        out = self.run_cli("list")  # within TTL: cache hit, no fetch
+        self.assertIn("CACHE", out)
+        self.assertEqual(len(self.outbox()), 5)
+
+    def test_truncated_snapshot_never_drops_moves(self):
+        from taskboard.outbox import plan_prune
+        _, dropped = plan_prune(self.entries, self.items["items"], 1e10, limit=2)
+        self.assertEqual(dropped["move"], [])
+        self.assertEqual(len(dropped["attach_issue"]), 1)
+
+    def test_outbox_command_lists_and_prunes(self):
+        out = self.run_cli("outbox")
+        self.assertIn("move", out)
+        self.assertEqual(len(self.outbox()), 5)
+        self.handle()
+        dry = self.run_cli("outbox", "--prune", "--dry-run")
+        self.assertIn("Would drop 1 move", dry)
+        self.assertEqual(len(self.outbox()), 5)
+        self.run_cli("outbox", "--prune")
+        self.assertEqual(len(self.outbox()), 3)
+
+    def test_outbox_prune_requires_live_fetch(self):
+        self.handle(ok=False)
+        out = self.run_cli("outbox", "--prune")
+        self.assertIn("Cannot prune", out)
+        self.assertEqual(len(self.outbox()), 5)
+
+
 if __name__ == "__main__":
     unittest.main()

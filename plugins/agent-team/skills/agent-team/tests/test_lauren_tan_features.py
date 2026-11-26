@@ -6,6 +6,7 @@ import helpers as h  # noqa: E402
 import gate  # noqa: E402
 import init_cmd  # noqa: E402
 import report  # noqa: E402
+import review  # noqa: E402
 import review_same  # noqa: E402
 import safety  # noqa: E402
 import tasks  # noqa: E402
@@ -50,8 +51,11 @@ class EscapeHatchScannerTests(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(len(res["escape_hatches"]), 1)
 
+        ch = review.create_challenge(ctx, t, root)
+        vobj = json.loads(h.APPROVE)
+        vobj.update({"nonce": ch["nonce"], "diff_sha256": ch["diff_sha256"]})
         verdict_file = root.parent / "verdict.json"
-        verdict_file.write_text(h.APPROVE)
+        verdict_file.write_text(json.dumps(vobj))
         review_same.record(ctx, t, root, str(verdict_file), reviewer="sub")
         ok, reasons, warns = gate.evaluate(ctx, t, root, run_audit=False)
         self.assertTrue(ok, reasons)
@@ -81,8 +85,11 @@ class ArtifactsAndVerifySkillTests(unittest.TestCase):
         self.assertEqual(t.risk, "low")
 
         verify.verify_task(ctx, t, root)
+        ch = review.create_challenge(ctx, t, root)
+        vobj = json.loads(h.APPROVE)
+        vobj.update({"nonce": ch["nonce"], "diff_sha256": ch["diff_sha256"]})
         vf = root.parent / "v.json"
-        vf.write_text(h.APPROVE)
+        vf.write_text(json.dumps(vobj))
         review_same.record(ctx, t, root, str(vf), reviewer="sub")
 
         ok, reasons, _ = gate.evaluate(ctx, t, root, run_audit=False)

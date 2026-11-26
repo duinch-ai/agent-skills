@@ -25,25 +25,23 @@ def render_execution_harness_rule(info: dict[str, Any]) -> str:
         security = "Audit diff for race conditions, N+1 queries, and unbounded lists."
     return f"""# Coding Standards Checklist (apply to every code change)
 
-How to work (grounding, debugging, review, delivery) is in `.agents/rules/agent-workflow.md` when present (agent-team skill).
-
-1. **File Split**: Touch only required files/lines. Keep 1 primary responsibility per file (`> 300 LOC` = WARN, `> 450 LOC` = FAIL).
-2. **Disciplined Coding**:
+1. `[lint]` **File Split**: 1 primary responsibility per file (`> 300 LOC` = WARN, `> 450 LOC` = FAIL).
+2. `[type]` **Disciplined Coding**:
    - **Feature**: {feature_flow}
-   - **Bugfix**: Fix the root cause and add a regression test. {bugfix_notes}
-   - **No Leftovers**: {no_leftovers} {cancellation_note}
-3. **Security**: Zero hardcoded secrets, parameterized queries, validated input at trust boundaries, redacted logs. {security}
-4. **Tests**: {tests} Run `{cmds['test_single']}` and `{cmds['lint']}` until green; run the stack security audit and `project_pro.py audit` before delivery.
+   - **Bugfix**: Fix root cause + regression test. {bugfix_notes}
+   - `[lint]` **No Leftovers**: {no_leftovers} {cancellation_note}
+3. `[check]` **Security**: Zero hardcoded secrets, parameterized queries, validated input, redacted logs. {security}
+4. `[check]` **Tests**: {tests} Run `{cmds['test_single']}` and `{cmds['lint']}` until green; run `project_pro.py audit` before delivery.
 """
 
 
 def render_security_rule() -> str:
     return """# Security & Git Hook Gate
 
-1. **Secrets & Identifier Hygiene**: Never hardcode API keys, JWTs, private keys, credentialed DB URLs, developer LAN IPs (`192.168.x.x`), static room/pairing codes (`xxx-xxx`), or personal device serials/models. Load from validated env/keystore or dynamic runtime discovery; keep `.env*` (except `.env.example`) out of Git.
-2. **Injection Defense**: Parameterized SQL/ORM queries only; no shell string interpolation (`shell=True`) with untrusted input; sanitize untrusted HTML.
-3. **Transport & Logging**: Keep TLS verification enabled in production; redact tokens, cookies, passwords, and PII from logs.
-4. **Hook Integrity**: `.githooks/pre-commit`, `commit-msg`, and `pre-push` enforce secret scanning, Conventional Commits, Clean Arch boundaries, and file-size caps. **Never bypass hooks with `--no-verify`**.
+1. `[lint]` **Secrets Hygiene**: Never hardcode API keys, JWTs, private keys, credentialed DB URLs, LAN IPs, or static room codes; keep `.env*` out of Git.
+2. `[lint]` **Injection Defense**: Parameterized SQL/ORM queries only; avoid `shell=True` with untrusted input; sanitize untrusted HTML.
+3. `[prose]` **Transport & Logging**: Keep TLS verification enabled in production; redact tokens, passwords, and PII from logs.
+4. `[check]` **Hook Integrity**: `.githooks/pre-commit`, `commit-msg`, and `pre-push` enforce secret scanning, boundaries, and file-size caps. Never pass `--no-verify`.
 """
 
 

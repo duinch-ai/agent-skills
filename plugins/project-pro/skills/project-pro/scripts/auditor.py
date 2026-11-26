@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from typing import Any
@@ -65,7 +67,15 @@ SECRET_REGEXES: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 OWASP_REGEXES: list[tuple[str, str, re.Pattern[str]]] = [
-    ("ERROR", "Potential SQL Injection (string interpolation/concatenation in SQL)", re.compile(r"(?i)(?:f[\"']\s*(?:SELECT|INSERT|UPDATE|DELETE)\b.*\{|[\"']\s*(?:SELECT|INSERT|UPDATE|DELETE)\b[^\"']*[\"']\s*\+|`\s*(?:SELECT|INSERT|UPDATE|DELETE)\b[^`]*\$\{)")),
+    (
+        "ERROR",
+        "Potential SQL Injection (string interpolation/concatenation in SQL)",
+        re.compile(
+            r"(?i)(?:f[\"']\s*(?:SELECT\b[^\"'\n]*\bFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b.*\{|"
+            r"[\"']\s*(?:SELECT\b[^\"'\n]*\bFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^\"'\n]*[\"']\s*\+|"
+            r"`\s*(?:SELECT\b[^`]*\bFROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b[^`]*\$\{)"
+        ),
+    ),
     ("WARN", "Disabled TLS Certificate Verification", re.compile(r"(?:InsecureSkipVerify\s*:\s*true|verify\s*=\s*False|usesCleartextTraffic\s*=\s*\"true\")")),
     ("WARN", "Dangerous Dynamic Code Execution / Shell Interpolation", re.compile(r"(?:\bsubprocess\.(?:run|Popen|call)\([^)]*shell\s*=\s*True|\bdangerouslySetInnerHTML\b)")),
 ]
@@ -157,6 +167,150 @@ def _machine_specific_harness_paths(target: Path) -> list[str]:
     return hits
 
 
+_DRIFT_EXTS = (
+    ".py", ".go", ".kt", ".kts", ".java", ".ts", ".tsx", ".js", ".jsx", ".rs",
+    ".dart", ".swift", ".c", ".cpp", ".h", ".hpp", ".md", ".json", ".yml",
+    ".yaml", ".toml", ".sh", ".gradle", ".properties", ".xml", ".sql",
+)
+_BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+
+
+def _looks_like_rel_path(token: str) -> bool:
+    if not token or any(ch in token for ch in (" ", "*", "<", ">", "{", "}", "|", ";", "=")):
+        return False
+    if token.startswith(("http://", "https://", "/", "~", "$", "-", ".")):
+        if not token.startswith(("./", ".agents/", ".githooks/", ".github/", ".agent-team/")):
+            return False
+    clean = token.rstrip(".,:;")
+    if clean.startswith("./"):
+        clean = clean[2:]
+    return "/" in clean or clean.endswith(_DRIFT_EXTS)
+
+
+def check_agents_drift(target: Path) -> list[str]:
+    """Verify backticked relative paths, Make targets, and script commands in AGENTS.md / CLAUDE.md exist."""
+    target = Path(target)
+    issues: list[str] = []
+    seen: set[str] = set()
+    makefile = target / "Makefile"
+    makefile_text = makefile.read_text(encoding="utf-8", errors="ignore") if makefile.is_file() else None
+
+    for doc_name in ("AGENTS.md", "CLAUDE.md"):
+        doc = target / doc_name
+        if not doc.is_file():
+            continue
+        text = doc.read_text(encoding="utf-8", errors="ignore")
+        for raw in _BACKTICK_RE.findall(text):
+            tok = raw.strip()
+            if not tok or "<" in tok or ">" in tok or "*" in tok:
+                continue
+            m_make = re.match(r"^make\s+([A-Za-z0-9_.\-]+)$", tok)
+            if m_make:
+                if makefile_text is not None:
+                    tgt = m_make.group(1)
+                    if not re.search(rf"^{re.escape(tgt)}\s*:", makefile_text, re.M):
+                        msg = f"AGENTS drift in `{doc_name}`: Make target `{tgt}` not found in Makefile."
+                        if msg not in seen:
+                            seen.add(msg)
+                            issues.append(msg)
+                continue
+            m_script = re.match(r"^(?:python3?|bash|sh)\s+(\S+)", tok)
+            if m_script:
+                script_tok = m_script.group(1).lstrip("./")
+                if not script_tok.startswith(("-", "$", "~")) and ("/" in script_tok or script_tok.endswith((".py", ".sh"))):
+                    if not (target / script_tok).exists():
+                        msg = f"AGENTS drift in `{doc_name}`: referenced script `{script_tok}` does not exist."
+                        if msg not in seen:
+                            seen.add(msg)
+                            issues.append(msg)
+                continue
+            if _looks_like_rel_path(tok):
+                rel = tok.rstrip(".,:;")
+                if rel.startswith("./"):
+                    rel = rel[2:]
+                if not (target / rel).exists():
+                    msg = f"AGENTS drift in `{doc_name}`: referenced path `{rel}` does not exist."
+                    if msg not in seen:
+                        seen.add(msg)
+                        issues.append(msg)
+    return issues
+
+
+def _run_gitleaks(target: Path, staged_only: bool, runner=None) -> tuple[bool, list[str], list[str], list[str]]:
+    exe = shutil.which("gitleaks")
+    if not exe:
+        return False, [], [], []
+    run = runner or subprocess.run
+    cmd = (
+        [exe, "protect", "--staged", "--source", str(target), "--report-format", "json", "--report-path", "-", "--no-banner", "-q"]
+        if staged_only
+        else [exe, "detect", "--no-git", "--source", str(target), "--report-format", "json", "--report-path", "-", "--no-banner", "-q"]
+    )
+    try:
+        proc = run(cmd, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return True, [], [f"[gitleaks] failed to run: {exc}"], []
+    errors: list[str] = []
+    warnings: list[str] = []
+    passes: list[str] = []
+    out = (proc.stdout or "").strip()
+    if out:
+        try:
+            findings = json.loads(out)
+        except ValueError:
+            findings = []
+        if isinstance(findings, list):
+            for f in findings:
+                rule = f.get("RuleID") or f.get("Description") or "secret"
+                fpath = f.get("File") or "?"
+                line = f.get("StartLine") or 0
+                errors.append(f"[gitleaks] {rule} in `{fpath}:{line}`")
+    if proc.returncode == 0 and not errors:
+        passes.append("gitleaks: zero secrets detected.")
+    elif proc.returncode not in (0, 1) and not errors:
+        warnings.append(f"[gitleaks] exited with code {proc.returncode}")
+    return True, errors, warnings, passes
+
+
+def _run_semgrep(target: Path, staged_only: bool, runner=None) -> tuple[bool, list[str], list[str], list[str]]:
+    exe = shutil.which("opengrep") or shutil.which("semgrep")
+    if not exe:
+        return False, [], [], []
+    run = runner or subprocess.run
+    tool = Path(exe).name
+    if staged_only:
+        files = [str(p) for p in _candidate_files(target, True) if p.is_file()]
+        if not files:
+            return True, [], [], [f"{tool}: no staged files to scan."]
+        cmd = [exe, "--json", "--quiet", "--config", "auto", *files]
+    else:
+        cmd = [exe, "--json", "--quiet", "--config", "auto", str(target)]
+    try:
+        proc = run(cmd, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return True, [], [f"[{tool}] failed to run: {exc}"], []
+    errors: list[str] = []
+    warnings: list[str] = []
+    passes: list[str] = []
+    out = (proc.stdout or "").strip()
+    if out:
+        try:
+            data = json.loads(out)
+        except ValueError:
+            data = {}
+        for r in data.get("results", []) or []:
+            sev = (r.get("extra", {}).get("severity") or "WARNING").upper()
+            cid = r.get("check_id") or "rule"
+            msg = (r.get("extra", {}).get("message") or cid).strip().splitlines()[0]
+            fpath = r.get("path") or "?"
+            line = (r.get("start") or {}).get("line") or 0
+            entry = f"[{tool}] {cid} in `{fpath}:{line}`: {msg}"
+            (errors if sev == "ERROR" else warnings).append(entry)
+    if proc.returncode == 0 and not errors and not warnings:
+        passes.append(f"{tool}: zero findings.")
+    return True, errors, warnings, passes
+
+
 def audit_project(target: Path, warn_lines: int = 300, max_lines: int = 450, staged_only: bool = False) -> dict[str, Any]:
     target = target.resolve()
     det = detect_project(target)
@@ -205,6 +359,8 @@ def audit_project(target: Path, warn_lines: int = 300, max_lines: int = 450, sta
             )
         else:
             passes.append("Harness hooks use portable paths (no hardcoded home directory).")
+
+        warnings.extend(check_agents_drift(target))
 
     forbidden_patterns: list[str] = list(stack_info["domain_forbidden_imports"]) if stack_info else []
     scanned_code = 0
@@ -279,7 +435,23 @@ def audit_project(target: Path, warn_lines: int = 300, max_lines: int = 450, sta
                             f"Clean Arch Violation in `{rel_file}:{line_number}` -> Domain imports an outer Rust module (`{statement}`)"
                         )
 
-    if scanned_sec > 0 and not any("Secret" in e or "Sensitive file" in e for e in errors):
+    tools_used: list[str] = []
+    gl_ok, gl_err, gl_warn, gl_pass = _run_gitleaks(target, staged_only)
+    if gl_ok:
+        tools_used.append("gitleaks")
+        errors.extend(gl_err)
+        warnings.extend(gl_warn)
+        passes.extend(gl_pass)
+    sg_ok, sg_err, sg_warn, sg_pass = _run_semgrep(target, staged_only)
+    if sg_ok:
+        tools_used.append("semgrep/opengrep")
+        errors.extend(sg_err)
+        warnings.extend(sg_warn)
+        passes.extend(sg_pass)
+    if not tools_used:
+        tools_used.append("regex-fallback")
+
+    if scanned_sec > 0 and not any("Secret" in e or "Sensitive file" in e or "[gitleaks]" in e for e in errors):
         passes.append(f"Zero hardcoded secrets or sensitive files across {scanned_sec} scanned files.")
     if scanned_code > 0 and not any("Domain" in e or "Clean Arch" in e for e in errors):
         passes.append(f"Zero Domain layer boundary leaks across {scanned_code} code files.")
@@ -288,6 +460,7 @@ def audit_project(target: Path, warn_lines: int = 300, max_lines: int = 450, sta
 
     return {
         "target": str(target), "mode": "staged" if staged_only else "full", "stack": stack,
+        "tools_used": tools_used,
         "scanned_files": scanned_code, "scanned_security_files": scanned_sec,
         "passes": passes, "warnings": warnings, "errors": errors,
         "status": "FAIL" if errors else ("WARN" if warnings else "PASS"),

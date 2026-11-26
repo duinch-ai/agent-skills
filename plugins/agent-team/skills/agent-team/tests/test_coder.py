@@ -78,7 +78,10 @@ class CoderTests(unittest.TestCase):
         d = ctx.runs("TASK-01")
         head = store.head_info(root)
         store.write(d, "verify", {"ok": True, **head})
-        store.write(d, "review", {"verdict": "approve", "findings": [], **rev, **head})
+        ch = review.create_challenge(ctx, t, root)
+        store.write(d, "review", {"verdict": "approve", "findings": [],
+                                  "nonce": ch["nonce"], "diff_sha256": ch["diff_sha256"],
+                                  **rev, **head})
         return gate.evaluate(ctx, t, root, run_audit=False)[1]
 
     def test_gate_missing_coder_and_family(self):

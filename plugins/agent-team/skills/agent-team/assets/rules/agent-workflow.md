@@ -41,6 +41,11 @@
 1. Single test, then lint/typecheck, then full tests, then the repo audit if it exists
    (commands in `AGENTS.md` and the profile). Never claim done while any fail.
 2. Report tersely: what changed, why, real verification output, what was not verified.
+   When working on a multi-task plan or parallel subagents, update a single `progress.md`
+   in place (artifact or `.agent-team/runs/progress.md`) on every phase change, and in chat
+   render the compact `**Plan Progress:** Done X/N · Active Y/N · Remaining Z/N` header +
+   `Task | Phase | Round | Active Agent / Note` table on task completion, block, or check-in
+   (never prose status walls).
 3. No filler narration.
 
 ## Lessons (rung ladder)

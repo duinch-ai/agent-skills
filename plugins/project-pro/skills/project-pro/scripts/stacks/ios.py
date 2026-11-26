@@ -24,6 +24,7 @@ STACK: dict[str, Any] = {
         "lint": "swiftlint lint --strict && swift-format lint -r Packages",
         "sec_audit": "swift package show-dependencies",
     },
+    "named_test_template": "swift test --filter <TargetTests>.<TestCase>",
     "boundary_tool": "Local Swift Package Manager (Package.swift target dependencies) + SwiftLint",
     "domain_forbidden_imports": ["import SwiftUI", "import UIKit", "import SwiftData", "import CoreData", "import Alamofire"],
     "scaffold_dirs": {

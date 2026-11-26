@@ -63,7 +63,11 @@ class SameVendorTests(unittest.TestCase):
         self.assertEqual(store.count(self.runs, "review"), 0)
 
     def test_record_valid_without_coder(self):
-        rc, _, _ = cli(self.root, "--record", vfile("verdict:\n" + h.APPROVE + "\nthanks"), "--reviewer", "rv")
+        cli(self.root, "--prompt")
+        ch = json.loads((self.runs / "review-challenge.json").read_text())
+        vobj = json.loads(h.APPROVE)
+        vobj.update({"nonce": ch["nonce"], "diff_sha256": ch["diff_sha256"]})
+        rc, _, _ = cli(self.root, "--record", vfile("verdict:\n" + json.dumps(vobj) + "\nthanks"), "--reviewer", "rv")
         self.assertEqual(rc, 0)
         rec = store.latest(self.runs, "review")
         self.assertEqual((rec["mode"], rec["reviewer"], rec["coder"], rec["vendor"]),
@@ -76,10 +80,13 @@ class SameVendorTests(unittest.TestCase):
         self.assertEqual(store.count(self.runs, "review"), 0)
 
     def test_round_limit(self):
-        f = vfile(h.CHANGES)
-        cli(self.root, "--record", f)
-        cli(self.root, "--record", f)
-        rc, _, err = cli(self.root, "--record", f)
+        for _ in range(2):
+            cli(self.root, "--prompt")
+            ch = json.loads((self.runs / "review-challenge.json").read_text())
+            vobj = json.loads(h.CHANGES)
+            vobj.update({"nonce": ch["nonce"], "diff_sha256": ch["diff_sha256"]})
+            cli(self.root, "--record", vfile(json.dumps(vobj)))
+        rc, _, err = cli(self.root, "--record", vfile(h.CHANGES))
         self.assertNotEqual(rc, 0)
         self.assertIn("exhausted", err)
         self.assertEqual(store.count(self.runs, "review"), 2)
@@ -93,12 +100,15 @@ class SameVendorTests(unittest.TestCase):
         self.assertIn("review_mode", err)
 
     def _gate(self, mode, rev_mode):
+        import review
         ctx = h.ctx_for(self.root)
         ctx.cfg.update({"base_branch": "main", "review_mode": mode})
         t = tasks.load_task(ctx, "TASK-01")
         head = store.head_info(self.root)
         store.write(self.runs, "verify", {"ok": True, **head})
-        rec = {"verdict": "approve", "findings": [], **head}
+        ch = review.create_challenge(ctx, t, self.root)
+        rec = {"verdict": "approve", "findings": [],
+               "nonce": ch["nonce"], "diff_sha256": ch["diff_sha256"], **head}
         if rev_mode:
             rec["mode"] = rev_mode
         store.write(self.runs, "review", rec)

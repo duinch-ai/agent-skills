@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 
 from ..specs import SpecStatusError, normalize_board_status, parse_local_specs, update_local_spec_status_if_changed
+from ..outbox import BOARD_FETCH_LIMIT, describe_dropped, plan_prune
 from ..store import DEFAULT_CACHE_TTL, load_json, save_json
 from .github_api import get_rate_limit_info
 from .runner import run_gh
@@ -44,12 +45,12 @@ def sync_project_state(config, cache, cache_path, outbox_path, force=False, ttl=
     if not project_number or not owner:
         return _local(config), False, "no_config", "📁 [LOCAL] Chưa cấu hình project_number/owner. Dùng dữ liệu local specs."
 
-    rc, out, err = run_gh(
-        ["gh", "project", "item-list", str(project_number), "--owner", owner, "--limit", "150", "--format", "json"],
-        check=False,
-    )
+    started = time.time()
+    rc, out, err = fetch_board(project_number, owner)
     if rc == 0:
-        parsed, reconciled = _parse_remote(json.loads(out).get("items", []), config, cache, outbox_path)
+        remote_items = json.loads(out).get("items", [])
+        parsed, reconciled = _parse_remote(remote_items, config, cache, outbox_path)
+        prune_outbox_file(outbox_path, remote_items, started)
         cache["board_snapshot"] = {"synced_at": time.time(), "items": parsed}
         save_json(cache_path, cache)
         rec_msg = f" (đã tự động cập nhật {reconciled} local spec)" if reconciled > 0 else ""
@@ -76,6 +77,25 @@ def sync_project_state(config, cache, cache_path, outbox_path, force=False, ttl=
         local_tasks, False, "local_fallback",
         f"📁 [LOCAL FALLBACK] Không thể kết nối live Project{hint}. Dùng dữ liệu local specs & lưu cache (TTL: {ttl}s).",
     )
+
+
+def fetch_board(project_number, owner):
+    return run_gh(
+        ["gh", "project", "item-list", str(project_number), "--owner", owner,
+         "--limit", str(BOARD_FETCH_LIMIT), "--format", "json"],
+        check=False,
+    )
+
+
+def prune_outbox_file(outbox_path, remote_items, started, dry_run=False):
+    """Drop outbox entries that can never apply (see outbox.plan_prune). Call only after a live, successful fetch."""
+    outbox = load_json(outbox_path, [])
+    kept, dropped = plan_prune(outbox, remote_items, started)
+    for line in describe_dropped(dropped, dry_run):
+        print(line)
+    if not dry_run and any(dropped.values()):
+        save_json(outbox_path, kept)
+    return dropped
 
 
 def _parse_remote(remote_items, config, cache, outbox_path):

@@ -51,8 +51,11 @@ class ProfileTests(unittest.TestCase):
         self.assertIn("independent research reviewer", prompt_out)
         self.assertIn("=== report.md ===", prompt_out)
         self.assertIn("# Market Report", prompt_out)
-        verdict = root / "verdict.json"
-        verdict.write_text(h.APPROVE, encoding="utf-8")
+        ch = json.loads((root / ".agent-team/runs/TASK-01/review-challenge.json").read_text(encoding="utf-8"))
+        vobj = json.loads(h.APPROVE)
+        vobj.update({"nonce": ch["nonce"], "diff_sha256": ch["diff_sha256"]})
+        verdict = Path(tempfile.mkdtemp()) / "verdict.json"
+        verdict.write_text(json.dumps(vobj), encoding="utf-8")
         self.assertEqual(self._run(root, "review", "TASK-01", "--cwd", str(root), "--record", str(verdict))[0], 0)
         rc_gate, gate_out, _ = self._run(root, "gate", "TASK-01", "--cwd", str(root))
         self.assertEqual(rc_gate, 0, gate_out)

@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 HEADER = re.compile(r"^#\s+([A-Z][A-Z0-9]*-\d+)\s*[—–:-]*\s*(.*)$")
-META = re.compile(r"^(Status|Priority|Untrusted|Type|Base|Coder|Artifacts|Risk):\s*(.+?)\s*$")
+META = re.compile(r"^(Status|Priority|Untrusted|Type|Base|Coder|Artifacts|Risk|Allow-Test-Edit|Allowed-Files|Max-Tokens):\s*(.+?)\s*$")
 CHECK = re.compile(r"^\s*(?:[-*]\s*)?check:\s*`?(.+?)`?\s*$")
 BULLET = re.compile(r"^\s*[-*]\s*(?:\[[ xX]\]\s*)?(.+?)\s*$")
 
@@ -52,6 +52,27 @@ class Task:
     @property
     def risk(self):
         return (self.meta.get("Risk") or "").strip().lower() or None
+
+    @property
+    def allow_test_edit(self):
+        return (self.meta.get("Allow-Test-Edit") or "").strip().lower() in ("yes", "true", "1")
+
+    @property
+    def allowed_files(self):
+        raw = (self.meta.get("Allowed-Files") or "").strip()
+        if not raw:
+            return []
+        return [p.strip() for p in re.split(r"[,\s]+", raw) if p.strip()]
+
+    @property
+    def max_tokens(self):
+        raw = (self.meta.get("Max-Tokens") or "").strip()
+        if not raw:
+            return None
+        try:
+            return int(raw)
+        except ValueError:
+            return None
 
 
 def parse_task(path):
@@ -104,15 +125,39 @@ def list_tasks(ctx):
     return out
 
 
+_BROAD_GO_TEST = re.compile(r"^\s*go\s+test\s+\./\.\.\.(?:\s|$)")
+_BARE_PYTEST = re.compile(r"^\s*(?:python3?\s+-m\s+)?pytest(?:\s+-[qv]+)*\s*$")
+_STANDALONE_GREP = re.compile(r"^\s*(?:grep|rg)\b")
+
+
+def _is_tautological_check(cmd):
+    """Return a reason string if cmd is too broad/tautological for feature/bug tasks."""
+    s = (cmd or "").strip()
+    if not s:
+        return None
+    if _BROAD_GO_TEST.match(s) and "-run" not in s:
+        return "broad `go test ./...` without `-run <TestName>`"
+    if _BARE_PYTEST.match(s):
+        return "bare `pytest` without `-k <name>` or test path"
+    if _STANDALONE_GREP.match(s):
+        return "standalone `grep`/`rg` check without behavioral test"
+    return None
+
+
 def lint_task(task):
     """Return problems that make a task unverifiable."""
     problems = []
     if not task.criteria:
         problems.append("no acceptance criteria")
+    ttype = task.meta.get("Type", "").lower()
     for c in task.criteria:
         if not c["check"]:
             problems.append(f"{c['id']} has no `check:` command")
-    if task.meta.get("Type", "").lower() == "bug" and not task.repro:
+        elif ttype in ("feature", "bug"):
+            reason = _is_tautological_check(c["check"])
+            if reason:
+                problems.append(f"{c['id']} uses {reason}")
+    if ttype == "bug" and not task.repro:
         problems.append("bug task without a Repro `check:`")
     return problems
 

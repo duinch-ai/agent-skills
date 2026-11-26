@@ -95,6 +95,19 @@ def parse_spec_for_push(spec_path):
     return task_id, header, content, phase_code
 
 
+def filename_task_id(path):
+    """Task id a spec file name starts with (`TASK-23-x.md` -> `TASK-23`), or None. `TASK-230.md` is never `TASK-23`."""
+    m = re.match(r"^([A-Za-z0-9]+-\d+)(?![A-Za-z0-9])", os.path.basename(path))
+    return m.group(1).upper() if m else None
+
+
+def spec_files_for_id(task_id, tasks_dir):
+    """Spec files whose id equals task_id exactly (case-insensitive); never prefix matches."""
+    wanted = task_id.upper()
+    pattern = os.path.join(glob.escape(tasks_dir), "*.md")
+    return [p for p in sorted(glob.glob(pattern)) if filename_task_id(p) == wanted]
+
+
 class SpecStatusError(Exception):
     """A local spec exists but has no parseable `Status:` line, so its status cannot be updated."""
 
@@ -105,12 +118,9 @@ def update_local_spec_status_if_changed(task_id, board_status, tasks_dir):
     Returns True when a file changed, False when nothing needed changing (or no spec exists).
     Raises SpecStatusError when a matching spec has no `Status:` line.
     """
-    matches = glob.glob(os.path.join(tasks_dir, f"{task_id}*.md"))
+    matches = spec_files_for_id(task_id, tasks_dir)
     if not matches:
-        spec_path = os.path.join(tasks_dir, f"{task_id}.md")
-        if not os.path.exists(spec_path):
-            return False
-        matches = [spec_path]
+        return False
 
     mapped = LOCAL_SPEC_STATUS.get(board_status, board_status.upper())
     updated_any = False

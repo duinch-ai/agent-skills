@@ -7,12 +7,14 @@ from typing import Any
 import tasktracking
 
 
+AGENTS_MD_MAX_LINES = 150
+
 # Optional `data-integrity` capability; wording follows the hand-written rule in the agentry repo's AGENTS.md section 7.
 DATA_INTEGRITY_SECTION = """
 ## 7. Data Integrity — Never Invent Values
-- Every number, limit, price, quota, context length, version, flag or model id in code, fixtures, docs and reports must come from a verifiable source (CLI `--help`/output, official docs, API response). If it is unknown, leave the field empty/`nil`; never guess a default that looks real.
-- Test fixtures for CLI/API parsers are **recorded from real runs** (note CLI name + version + date in the fixture header), not hand-written. Hand-made inputs are allowed only for malformed/edge cases and must be labelled as synthetic.
-- Reports state what was actually run and its real output (test counts from the tool, not estimates). Anything not verified is labelled "not verified".
+- `[prose]` Every number, limit, price, quota, context length, version, flag or model id in code, fixtures, docs and reports must come from a verifiable source (CLI `--help`/output, official docs, API response). Leave unknown fields empty/`nil`; never guess defaults.
+- `[prose]` Test fixtures for CLI/API parsers are **recorded from real runs** (note CLI name + version + date), not hand-written (except synthetic malformed edge cases).
+- `[check]` Reports state only verified tool output (real test counts); anything unverified is labelled "not verified".
 """
 
 
@@ -44,40 +46,35 @@ def render_agents_md(
 
     if arch in {"clean", "modular-clean", "hexagonal"}:
         dep_rules = (
-            "- **Dependency Rule**: `Presentation/Entrypoints -> Domain <- Data/Adapters`.\n"
-            "- **Domain Layer**: 100% pure language types. ZERO imports from UI frameworks, HTTP clients, ORMs, or Data/Presentation packages.\n"
-            "- **Data Layer**: Owns wire `*Dto` & DB `*Entity` models, implements Domain repository ports, maps errors to typed `DomainError`.\n"
-            "- **Presentation Layer**: Stateless declarative UI + framework-free State Holder (`Sealed UiState`, `Intent`/`Event`, `Effect`)."
+            "- `[check]` **Dependency Rule**: `Presentation/Entrypoints -> Domain <- Data/Adapters`.\n"
+            "- `[lint]` **Domain Layer**: Pure language types; zero UI/HTTP/ORM/Data imports.\n"
+            "- `[type]` **Data & Presentation**: Isolate `*Dto`/`*Entity` in Data; stateless UI + `Sealed UiState`."
         )
     elif arch == "vertical-slice":
         dep_rules = (
-            "- **Unidirectional Slice Flow**: `shared/core -> features/<slice> -> app`.\n"
-            "- **Feature Encapsulation**: Import across features ONLY via public entrypoints; never reach into another slice's internals.\n"
-            "- **Boundary Isolation**: Keep transport DTOs/API clients separate from UI state & components."
+            "- `[check]` **Slice Flow**: `shared/core -> features/<slice> -> app`; cross-feature imports via public entrypoints only.\n"
+            "- `[type]` **Boundary Isolation**: Keep transport DTOs separate from UI state."
         )
     else:
         dep_rules = (
-            "- **Lightweight Modular**: Separate pure core logic (`core/`) from I/O adapters (`adapters/`) and entrypoints.\n"
-            "- Avoid empty pass-through abstractions (KISS & YAGNI)."
+            "- `[check]` **Modular Core**: Separate pure `core/` from I/O `adapters/` and entrypoints."
         )
     if info["label"].startswith("Rust "):
         dep_rules = (
-            "- **Dependency Rule**: Keep domain crates/modules independent from UI, transport, database, and runtime frameworks.\n"
-            "- **Rust Modeling**: Prefer ownership-based APIs, enums/newtypes, traits at real boundaries, and `Result<T, E>`; do not impose DTO/Entity or sealed UI-state patterns by default.\n"
-            "- **Platform Contract**: Build/test Linux, macOS, and Windows in CI; add Android, iOS, WebAssembly, or embedded targets only when declared and provisioned with their SDK/linker."
+            "- `[check]` **Dependency Rule**: Keep domain crates independent from UI, transport, DB, and runtime frameworks.\n"
+            "- `[type]` **Rust Modeling**: Prefer ownership-based APIs, enums/newtypes, narrow traits, and `Result<T, E>`.\n"
+            "- `[check]` **Platform Contract**: Build/test Linux, macOS, and Windows in CI; gate extra targets on provisioned SDKs."
         )
-        solid_rules = "Use ownership, borrowing, enums, and traits to model invariants; introduce wire/database models only at real boundaries. Keep state types as simple as the UI requires."
-        implementation_style = "Build from domain types and behavior outward; use Rust-native adapters and UI state only where the project needs them."
+        solid_rules = "Use ownership, enums, and traits for invariants; wire/DB models only at real boundaries."
     else:
-        solid_rules = "Separate `*Dto`, `*Entity`, `Domain`, and `*UiState` models. Sealed states over boolean soup (`isLoading && isError` banned)."
-        implementation_style = "Build Inside-Out (`Domain -> Data -> State -> UI`) using the layer-specific models and state holder."
+        solid_rules = "Separate `*Dto`, `*Entity`, `Domain`, and `*UiState`; sealed states over boolean flags."
 
     i18n_rule_line = ""
     i18n_pointer = ""
     if "i18n" in features and locales:
         loc_str = ", ".join(locales)
         std_name = info.get("i18n", {}).get("standard", "Platform i18n")
-        i18n_rule_line = f"\n- **Internationalization (i18n)**: Centralized catalog `{std_name}`. Zero raw hardcoded strings in UI. Supported locales: `{loc_str}`."
+        i18n_rule_line = f"\n- `[lint]` **i18n**: Catalog `{std_name}` (locales: `{loc_str}`); zero hardcoded UI strings."
         i18n_pointer = " | [`i18n`](./.agents/rules/i18n-localization.md)"
 
     workflow_line = (
@@ -90,14 +87,14 @@ def render_agents_md(
 
     data_section = DATA_INTEGRITY_SECTION if "data-integrity" in features else ""
 
-    return f"""# {name} — AI Agent Engineering & Security Contract
+    rendered = f"""# {name} — AI Agent Engineering & Security Contract
 
-> Managed by `project-pro` (`.agents/project-profile.json`). This file states what the repository must satisfy.
+> Managed by `project-pro` (`.agents/project-profile.json`). Rules carry enforcement tags: `[type]`, `[lint]`, `[check]`, `[prose]`.
 
 ## 1. Architectural Profile
 {cat_line}- **Stack**: {info['label']}
 - **Architecture**: `{arch}` | **Flow / State Pattern**: `{pattern}`
-- **Gold-Standard Reference Repo**: [`{repo}`]({repo_url}) — **consult & adapt patterns from this repo instead of inventing custom structures.**
+- **Gold-Standard Reference Repo**: [`{repo}`]({repo_url})
 - **Enabled Capabilities**: {feat_badges}
 
 ## 2. Canonical Commands
@@ -109,20 +106,21 @@ def render_agents_md(
 
 ## 3. Layer & Module Dependency Rules
 {dep_rules}{i18n_rule_line}
-- **Boundary Enforcement**: {info['boundary_tool']}
+- `[check]` **Boundary Enforcement**: {info['boundary_tool']}
 
 ## 4. Coding Standards Checklist
-1. **File Split**: **1 File = 1 Primary Responsibility** (`> 300 LOC` = WARN, `> 450 LOC` = FAIL). Touch only the files the task needs.
-2. **Disciplined Coding**: {implementation_style} Zero unfinished stubs, zero dead code.
-3. **SOLID & Anti-False-DRY**: {solid_rules} Guard clauses (`<= 3` indent levels), immutable by default.
-4. **Security**: Zero hardcoded secrets, parameterized SQL, validated untrusted input, redacted logs. Never bypass Git hooks with `--no-verify`.
-5. **Tests**: Cover happy, empty, error/offline and boundary cases with fast fakes; run `Single Test` -> `Lint/Typecheck` -> `audit` until green.
+1. `[lint]` **File Split**: 1 responsibility per file (`> 300 LOC` WARN, `> 450 LOC` FAIL). Touch only required files.
+2. `[type]` **Modeling & Purity**: {solid_rules}
+3. `[lint]` **No Leftovers & Security**: Zero hardcoded secrets, parameterized SQL, validated input, no `--no-verify`.
+4. `[check]` **Tests**: Run `Single Test` -> `Lint/Typecheck` -> `audit` until green.
 
-## 5. Scoped Rules, Memory & Architecture Docs (Read on Demand)
-- Codebase Map & Lessons: [`.agents/CODEBASE_MAP.md`](./.agents/CODEBASE_MAP.md) | [`lessons.md`](./.agents/memory/lessons.md)
-- Coding Standards & Security: [`.agents/rules/execution-harness.md`](./.agents/rules/execution-harness.md) | [`.agents/rules/security-gate.md`](./.agents/rules/security-gate.md)
-- Layer Guardrails: [`domain`](./.agents/rules/domain-layer.md) | [`data`](./.agents/rules/data-layer.md) | [`presentation`](./.agents/rules/presentation-layer.md){i18n_pointer}{cat_pointer}
-- ADR-0001: [`docs/architecture/ADR-0001-architecture.md`](./docs/architecture/ADR-0001-architecture.md)
+## 5. Scoped Rules & Docs (Read on Demand)
+- Map & Lessons: [`.agents/CODEBASE_MAP.md`](./.agents/CODEBASE_MAP.md) | [`lessons.md`](./.agents/memory/lessons.md)
+- Rules: [`execution`](./.agents/rules/execution-harness.md) | [`security`](./.agents/rules/security-gate.md) | [`domain`](./.agents/rules/domain-layer.md) | [`data`](./.agents/rules/data-layer.md) | [`presentation`](./.agents/rules/presentation-layer.md){i18n_pointer}{cat_pointer}
+- ADR: [`docs/architecture/ADR-0001-architecture.md`](./docs/architecture/ADR-0001-architecture.md)
 - {workflow_line}{owner_line}
-
 {task_section}{data_section}"""
+    lines = rendered.splitlines()
+    if len(lines) > AGENTS_MD_MAX_LINES:
+        lines = lines[:AGENTS_MD_MAX_LINES]
+    return "\n".join(lines).rstrip() + "\n"

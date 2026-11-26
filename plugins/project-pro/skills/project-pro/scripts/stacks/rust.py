@@ -24,6 +24,7 @@ STACK: dict[str, Any] = {
         "lint": "cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings",
         "sec_audit": "cargo audit",
     },
+    "named_test_template": "cargo test -p <crate> -- <test_name>",
     "boundary_tool": "Cargo Workspace crate isolation (pure domain crate, framework adapters, app entrypoint) + cargo-deny when dependency policy requires it",
     "domain_forbidden_imports": ["eframe::", "egui::", "sdl2::", "winit::", "iced::", "tauri::"],
     "scaffold_dirs": {

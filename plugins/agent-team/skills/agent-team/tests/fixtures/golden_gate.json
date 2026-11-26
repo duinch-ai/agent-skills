@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "name": "clean_pass",
+      "clean": true,
+      "verify_ok": true,
+      "verify_head_matches": true,
+      "review_approved": true,
+      "review_head_matches": true,
+      "reexec_ok": true,
+      "test_tampered": false,
+      "expected_ok": true
+    },
+    {
+      "name": "dirty_tree",
+      "clean": false,
+      "verify_ok": true,
+      "verify_head_matches": true,
+      "review_approved": true,
+      "review_head_matches": true,
+      "reexec_ok": true,
+      "test_tampered": false,
+      "expected_ok": false
+    },
+    {
+      "name": "stale_review",
+      "clean": true,
+      "verify_ok": true,
+      "verify_head_matches": false,
+      "review_approved": true,
+      "review_head_matches": false,
+      "reexec_ok": true,
+      "test_tampered": false,
+      "expected_ok": false
+    },
+    {
+      "name": "tampered_test",
+      "clean": true,
+      "verify_ok": true,
+      "verify_head_matches": true,
+      "review_approved": true,
+      "review_head_matches": true,
+      "reexec_ok": true,
+      "test_tampered": true,
+      "expected_ok": false
+    },
+    {
+      "name": "failed_reexec",
+      "clean": true,
+      "verify_ok": true,
+      "verify_head_matches": true,
+      "review_approved": true,
+      "review_head_matches": true,
+      "reexec_ok": false,
+      "test_tampered": false,
+      "expected_ok": false
+    }
+  ]
+}

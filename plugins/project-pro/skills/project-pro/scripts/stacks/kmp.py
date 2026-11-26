@@ -27,6 +27,8 @@ STACK: dict[str, Any] = {
         "sec_audit": "./gradlew check",
     },
     "boundary_tool": "KMP sourceSet isolation + Konsist architecture tests in commonTest",
+    "boundary_config": "kotlin-konsist",
+    "named_test_template": "./gradlew :<module>:test --tests <Class.Method>",
     "domain_forbidden_imports": ["androidx.compose.", "androidx.room.", "io.ktor.", "android.content.", "platform.UIKit."],
     "scaffold_dirs": {
         "clean": [

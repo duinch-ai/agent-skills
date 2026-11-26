@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import boundary_go
+import boundary_kotlin
 import boundary_py
 
 
@@ -15,4 +16,6 @@ def generate_boundary_config(target: Path, stack: str, arch: str, info: dict[str
         return boundary_go.generate(target, arch, info, go_module)
     if renderer == "python-importlinter":
         return boundary_py.generate(target, arch, info)
-    return [f"NOTE: boundary config not yet automated for stack `{stack}` (only go and python today)."]
+    if renderer == "kotlin-konsist":
+        return boundary_kotlin.generate(target, arch, info)
+    return [f"NOTE: boundary config not yet automated for stack `{stack}` (only go, python, and kotlin today)."]

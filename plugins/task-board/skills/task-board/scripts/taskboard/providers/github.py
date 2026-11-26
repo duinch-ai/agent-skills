@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+import time
 from datetime import datetime
 
 from ..specs import normalize_board_status
@@ -9,7 +10,8 @@ from ..store import DEFAULT_CACHE_TTL, enqueue_outbox, get_cache_paths, load_jso
 from . import github_api as api
 from .base import Provider
 from .github_flush import flush_outbox_entries, opportunistic_auto_sync
-from .github_sync import sync_project_state
+from ..outbox import group_lines
+from .github_sync import fetch_board, prune_outbox_file, sync_project_state
 from .runner import run_gh
 
 
@@ -72,6 +74,21 @@ class GithubProvider(Provider):
         items, _, _, msg = sync_project_state(config, cache, cache_path, outbox_path, force=force, ttl=ttl)
         print(f"  • Local -> Remote: Đã đẩy {flushed} tác vụ ({len(outbox)} tác vụ còn tồn trong outbox).")
         print(f"  • Remote -> Local: {msg} (Tổng {len(items)} tác vụ).")
+
+    def outbox(self, config, args):
+        _, outbox_path = get_cache_paths(config)
+        outbox = load_json(outbox_path, [])
+        print(f"Outbox: {len(outbox)} entr{'y' if len(outbox) == 1 else 'ies'}")
+        for line in group_lines(outbox):
+            print(line)
+        if not args.prune or not outbox:
+            return
+        started = time.time()
+        rc, out, err = fetch_board(config.get("project_number"), config.get("owner"))
+        if rc != 0:
+            print(f"Cannot prune: live board fetch failed ({(err or '').strip().splitlines()[-1:] or 'error'}). Outbox unchanged.")
+            return
+        prune_outbox_file(outbox_path, json.loads(out).get("items", []), started, dry_run=args.dry_run)
 
     def rate_limit(self, config):
         cache_path, outbox_path = get_cache_paths(config)

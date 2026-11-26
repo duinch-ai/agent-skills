@@ -106,6 +106,12 @@ def cmd_rate_limit(args):
     provider.rate_limit(config)
 
 
+def cmd_outbox(args):
+    config, provider = _setup(args, need_remote=False)
+    provider.ensure_ready(config)
+    provider.outbox(config, args)
+
+
 def cmd_daemon(args):
     """Background daemon: sleep until the rate-limit reset timestamp, then flush the outbox."""
     config, provider = _setup(args, need_remote=False)

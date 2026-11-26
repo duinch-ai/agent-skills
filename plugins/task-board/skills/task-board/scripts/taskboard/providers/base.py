@@ -30,6 +30,9 @@ class Provider:
     def sync(self, config, args):
         raise NotImplementedError
 
+    def outbox(self, config, args):
+        print("No outbox for this provider (nothing is queued).")
+
     def rate_limit(self, config):
         raise NotImplementedError
 

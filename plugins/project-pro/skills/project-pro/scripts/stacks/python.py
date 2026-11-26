@@ -27,6 +27,7 @@ STACK: dict[str, Any] = {
     "boundary_tool": "ruff + mypy --strict + import-linter (pyproject.toml layer contracts)",
     "domain_forbidden_imports": ["import fastapi", "from fastapi", "import sqlalchemy", "from sqlalchemy", "import httpx", "from httpx", "import requests"],
     "boundary_config": "python-importlinter",
+    "named_test_template": "pytest -k <test_name>",
     "scaffold_dirs": {
         "vertical-slice": ["src/shared", "src/modules/health", "src/modules/users", "migrations", "tests/unit", "tests/integration"],
         "hexagonal": ["src/shared", "src/modules/users/domain", "src/modules/users/application", "src/modules/users/adapters", "src/modules/users/entrypoints", "migrations", "tests/unit", "tests/integration"],

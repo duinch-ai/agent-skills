@@ -166,6 +166,7 @@ Provider `local`: `{"provider": "local", "tasks_dir": "docs/tasks", "backlog_doc
 | `python3 <skill_dir>/scripts/project_board.py sync` | Đồng bộ 2 chiều: Xả outbox (Local->Remote) + kéo live Project state (Remote->Local) | Tùy số lượng mutation |
 | `python3 <skill_dir>/scripts/project_board.py report` | Xuất báo cáo Markdown tổng thể: Board, Specs, Quota, Cache & Outbox | **0 điểm** khi cache hit |
 | `python3 <skill_dir>/scripts/project_board.py rate-limit` | Kiểm tra hạn ngạch REST/GraphQL còn lại và độ dài outbox | 0 điểm REST |
+| `python3 <skill_dir>/scripts/project_board.py outbox [--prune] [--dry-run]` | Liệt kê outbox theo action/status; `--prune` bỏ entry không bao giờ áp dụng được (move cho task không có card, attach_issue đã có trên board) — chỉ khi fetch live thành công | 1 điểm GraphQL khi `--prune` |
 | `python3 <skill_dir>/scripts/project_board.py init --project <N> [--provider github\|local]` | Khởi tạo `.agents/task-board.json` | 1 điểm GraphQL (github) / 0 (local) |
 
 ---

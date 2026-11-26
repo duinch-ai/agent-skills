@@ -162,7 +162,7 @@ class PythonBoundaryTests(unittest.TestCase):
 
 class OtherStacksTests(unittest.TestCase):
     def test_other_stacks_report_not_yet_automated(self):
-        for stack in ("android", "kmp", "flutter", "ios", "web", "nestjs", "rust", "cpp-switch"):
+        for stack in ("flutter", "ios", "web", "nestjs", "rust", "cpp-switch"):
             d, root, out = gen(stack)
             self.addCleanup(d.cleanup)
             self.assertTrue(any("not yet automated" in l for l in out), stack)

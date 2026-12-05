@@ -331,6 +331,23 @@
         "stack-trace",
         "triage"
       ]
+    },
+    {
+      "name": "quick-tunnel",
+      "displayName": "Quick Tunnel — Instant Cloudflare Localhost Exposure",
+      "source": "./plugins/quick-tunnel",
+      "description": "Expose any localhost port publicly via Cloudflare Tunnel with automatic subdomain inference, multi-domain selection, persistent last-used domain memory, and active tunnel lifecycle management (list, stop, restart, logs).",
+      "version": "0.1.0",
+      "license": "MIT",
+      "keywords": [
+        "cloudflare",
+        "cloudflared",
+        "tunnel",
+        "localhost",
+        "subdomain",
+        "dev-server",
+        "public-url"
+      ]
     }
   ]
 }
